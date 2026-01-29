@@ -22,7 +22,7 @@
 
 Orders represent confirmed transactions resulting from a successful checkout
 submission. It provides a complete record of what was purchased, how
-it will be delivered, and what has happened since order placement.
+it will be delivered, what has happened since order placement, and post-purchase operations.
 
 ### Key Concepts
 
@@ -248,6 +248,92 @@ Examples: `refund`, `return`, `credit`, `price_adjustment`, `dispute`,
     { "type": "shipping", "amount": 1200 },
     { "type": "tax", "amount": 1142 },
     { "type": "total", "amount": 15342 }
+  ]
+}
+```
+
+## Authorization flow
+
+While using the Order Capability, the business **MUST** check for the `ucp:scopes:order` scope.
+When missing, the business **MUST** return the appropriate error code for the platform to obtain the missing scope.
+The platform **SHOULD** leverage the Identity Linking Capability, and retry the operation after.
+
+               ┌──────────────┐
+               │   platform   │◀─────────────────────────────────────────┐
+               └──────┬───────┘                                          │
+                      │                                                  │
+                      ▼                                                  │
+            ┌──────────────────┐                                         │
+            │ order_capability │───────┐                                 │
+            └────┬───────┬─────┴       │                                 │
+                 │       │             │                                 │
+                 │       │             │ error:require_identity_linking  │
+                 │       │             ▼                                 │
+                 │       │    ┌──────────────────┐                       │
+                 │       │    │ identity_linking ├───────────────────────┤
+                 │       │    └──────────────────┘                       │
+                 │       │                                               │
+                 │       │ error:require_sign_in                         │
+                 │       ▼                                               │
+                 │   ┌─────────┐                                         │
+                 │   │ sign_in ├─────────────────────────────────────────┘
+                 │   └─────────┘
+                 │
+                 ▼
+           ┌──────────┐
+           │ complete │
+           └──────────┘
+
+## Operations
+
+The Order capability defines the following logical operations.
+
+| Operation             | Description                                                                        |
+| :-------------------- | :--------------------------------------------------------------------------------- |
+| **Get Order**         | Retrieves the current state of an existing order.                                  |
+
+### Get Order
+
+It provides the latest state of the order resource. It is up to the business to decide how
+long to keep the order data. If the platform requires a longer retention period than what the business
+provides, it **SHOULD** leverage the Order Event Webhook instead.
+
+{{ method_fields('get_order', 'rest.openapi.json', 'order') }}
+
+### Error Handling
+
+The `messages` array contains errors, warnings, and informational messages
+about the order. Error messages include a `severity` field that
+declares **who resolves the error**:
+
+| Severity                 | Meaning                                       | Platform Action                      |
+| :----------------------  | :-------------------------------------------- | :----------------------------------- |
+| `recoverable`            | Platform can fix via API                      | Resolve using the API                |
+| `requires_authorization` | Buyer authorization is required               | Leverage Identity Linking Capability |
+
+* `requires_authorization` means the order may be available — but policy or
+regulatory rules require buyer authorization.
+
+#### Error Example
+
+When status is `requires_escalation`, platforms **SHOULD** process
+errors as a prioritized stack. The example below illustrates a checkout with
+three error types: a recoverable error (invalid phone), a buyer input
+requirement (delivery scheduling), and a review requirement (high-value order).
+The latter two require handoff and serve as explicit signals to the platform.
+Businesses **SHOULD** surface such messages as early as possible, and platforms
+**SHOULD** prioritize resolving recoverable errors before initiating handoff.
+
+```json
+{
+  "status": "requires_escalation",
+  "messages": [
+    {
+      "type": "error",
+      "code": "require_identity_linking",
+      "severity": "requires_authorization",
+      "content": "Additional authorization required"
+    }
   ]
 }
 ```
