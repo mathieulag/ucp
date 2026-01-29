@@ -44,7 +44,9 @@ nav:
       - Overview: specification/cart.md
       - HTTP/REST Binding: specification/cart-rest.md
       - MCP Binding: specification/cart-mcp.md
-    - Order Capability: specification/order.md
+    - Order Capability:
+      - Overview: specification/order.md
+      - MCP Binding: specification/order-mcp.md
     - Identity Linking Capability: specification/identity-linking.md
     - Payment Handlers:
       - Guide: specification/payment-handler-guide.md
